@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Hill Cipher — n×n Matrix Cryptography</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#04080f;--surface:#080d18;--surface2:#0b1322;
+  --border:#142236;--border-l:#1e3350;
+  --fg:#c8dff5;--fg-dim:#3a5470;--fg-muted:#5e8aaa;
+  --accent:#00d4ff;--accent-d:#003a52;
+  --green:#00ff88;--green-bg:#00140a;--green-bd:#00502a;
+  --red:#ff4466;--red-bg:#180410;--red-bd:#5c0820;
+  --amber:#ffaa00;--amber-bg:#140a00;--amber-bd:#4a3000;
+  --purple:#a855f7;--glow-a:0 0 20px #00d4ff44,0 0 60px #00d4ff18;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{background:var(--bg);color:var(--fg);font-family:'Rajdhani',sans-serif;font-size:16px;min-height:100vh;overflow-x:hidden;}
+#bg-canvas{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;}
+::-webkit-scrollbar{width:6px;}::-webkit-scrollbar-track{background:var(--bg);}::-webkit-scrollbar-thumb{background:var(--border-l);border-radius:3px;}
+.page{position:relative;z-index:1;max-width:960px;margin:0 auto;padding:0 20px 80px;}
+header{text-align:center;padding:60px 0 30px;}
+.logo-ring{display:inline-flex;align-items:center;justify-content:center;width:80px;height:80px;border-radius:50%;border:2px solid var(--accent);background:radial-gradient(circle,#001e2e 0%,var(--bg) 70%);box-shadow:var(--glow-a);animation:ring-pulse 3s ease-in-out infinite;margin-bottom:18px;}
+.logo-ring span{font-family:'Orbitron',monospace;font-size:28px;font-weight:900;color:var(--accent);text-shadow:0 0 12px var(--accent);}
+@keyframes ring-pulse{0%,100%{box-shadow:0 0 20px #00d4ff44,0 0 60px #00d4ff18;}50%{box-shadow:0 0 35px #00d4ff88,0 0 80px #00d4ff30;}}
+h1{font-family:'Orbitron',monospace;font-size:clamp(26px,5vw,44px);font-weight:900;letter-spacing:.12em;color:#fff;text-shadow:0 0 30px #00d4ff66;animation:title-in .8s ease both;}
+@keyframes title-in{from{opacity:0;transform:translateY(-20px);}to{opacity:1;transform:none;}}
+.subtitle{font-family:'Rajdhani',sans-serif;font-size:13px;font-weight:300;letter-spacing:.3em;color:var(--fg-dim);text-transform:uppercase;margin-top:8px;}
+.accent-bar{width:180px;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);margin:18px auto 0;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:16px;position:relative;overflow:hidden;animation:card-in .6s ease both;}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.4;}
+@keyframes card-in{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:none;}}
+.card-title{font-family:'Orbitron',monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:16px;display:flex;align-items:center;gap:10px;}
+.card-title::before,.card-title::after{content:'';flex:1;height:1px;background:var(--border);}
+.step-badge{display:inline-block;font-family:'Orbitron',monospace;font-size:9px;font-weight:700;letter-spacing:.15em;padding:3px 10px;border-radius:20px;text-transform:uppercase;margin-bottom:10px;}
+.step-plain{background:#0a1e40;color:var(--accent);border:1px solid var(--accent-d);}
+.step-cipher{background:#001520;color:var(--accent);border:1px solid #0e4060;}
+.step-decrpt{background:var(--green-bg);color:var(--green);border:1px solid var(--green-bd);}
+label{display:block;font-size:12px;letter-spacing:.1em;color:var(--fg-muted);text-transform:uppercase;margin-bottom:6px;}
+input[type=text],textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--fg);font-family:'Share Tech Mono',monospace;font-size:14px;padding:12px 14px;outline:none;resize:none;transition:border-color .2s,box-shadow .2s;caret-color:var(--accent);}
+input[type=text]:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px #00d4ff18;}
+textarea.cipher-out{color:var(--accent);border-color:#0e4060;background:#040d18;}
+textarea.decrpt-out{color:var(--green);border-color:var(--green-bd);background:var(--green-bg);}
+.read-only-hint{font-size:11px;color:var(--fg-dim);margin-top:6px;}
+.key-badge{font-size:12px;font-weight:600;margin-top:8px;padding:6px 12px;border-radius:6px;display:none;}
+.key-badge.ok{display:block;color:var(--green);background:var(--green-bg);border:1px solid var(--green-bd);}
+.key-badge.err{display:block;color:var(--red);background:var(--red-bg);border:1px solid var(--red-bd);}
+.key-badge.warn{display:block;color:var(--amber);background:var(--amber-bg);border:1px solid var(--amber-bd);}
+/* reason panel */
+#key-reason{display:none;margin-top:10px;padding:14px 16px;border-radius:8px;font-size:12px;line-height:1.9;background:var(--red-bg);border:1px solid var(--red-bd);}
+#key-reason .r-title{font-family:'Orbitron',monospace;font-size:11px;color:var(--red);letter-spacing:.1em;margin-bottom:8px;}
+#key-reason .r-body{font-family:'Share Tech Mono',monospace;color:#dd7788;font-size:11px;}
+#key-reason .r-body b{color:var(--red);}
+#key-reason .r-fix{margin-top:10px;padding-top:10px;border-top:1px solid #3a0812;color:var(--amber);font-family:'Share Tech Mono',monospace;font-size:11px;}
+/* suggestions */
+.sug-section{display:none;margin-top:12px;}
+.sug-label{font-family:'Orbitron',monospace;font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:var(--fg-dim);margin-bottom:8px;}
+.sug-chips{display:flex;flex-wrap:wrap;gap:6px;}
+.sug-chip{font-family:'Share Tech Mono',monospace;font-size:11px;padding:5px 12px;border-radius:20px;cursor:pointer;border:1px solid var(--accent-d);background:#001520;color:var(--accent);transition:all .15s;user-select:none;}
+.sug-chip:hover{background:var(--accent);color:#000;}
+.sug-chip .cdim{font-size:9px;opacity:.55;margin-left:4px;}
+/* progress */
+.prog-row{display:flex;align-items:center;gap:10px;margin-top:8px;}
+.prog-track{flex:1;height:4px;background:var(--border);border-radius:2px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:2px;transition:width .35s,background .35s;}
+.prog-lbl{font-family:'Orbitron',monospace;font-size:9px;letter-spacing:.1em;color:var(--fg-dim);min-width:80px;text-align:right;}
+/* strength */
+.strength-wrap{margin-top:12px;display:none;}
+.strength-title{font-family:'Orbitron',monospace;font-size:9px;letter-spacing:.15em;color:var(--fg-dim);margin-bottom:6px;}
+.strength-bars{display:flex;gap:4px;}
+.strength-seg{flex:1;height:6px;border-radius:3px;background:var(--border);transition:background .3s;}
+/* matrix */
+#matrix-wrap{margin-top:16px;display:none;}
+.matrix-title{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--fg-muted);margin-bottom:10px;}
+.matrix-grid{display:inline-grid;gap:4px;}
+.matrix-cell{display:flex;align-items:center;justify-content:center;font-family:'Orbitron',monospace;font-weight:700;border-radius:6px;border:1px solid var(--green-bd);background:var(--green-bg);color:var(--green);animation:cell-pop .22s ease both;}
+.matrix-cell.inv-err{border-color:var(--red-bd);background:var(--red-bg);color:var(--red);}
+@keyframes cell-pop{from{opacity:0;transform:scale(.6);}to{opacity:1;transform:scale(1);}}
+.key-hint{font-size:11px;color:var(--fg-dim);margin-top:6px;font-family:'Share Tech Mono',monospace;}
+/* char counter */
+.char-info{font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--fg-dim);margin-top:6px;display:none;flex-wrap:wrap;gap:14px;}
+.char-info span{color:var(--accent);}
+.char-info .warn{color:var(--amber);}
+.char-info .pad{color:var(--fg-dim);font-size:10px;}
+/* plain suggestions */
+.plain-samples{margin-top:8px;}
+.plain-chip{font-family:'Share Tech Mono',monospace;font-size:11px;padding:4px 11px;border-radius:16px;cursor:pointer;border:1px solid var(--green-bd);background:var(--green-bg);color:var(--green);transition:all .15s;margin:0 4px 4px 0;display:inline-block;user-select:none;}
+.plain-chip:hover{background:var(--green);color:#000;}
+/* freq chart */
+.freq-wrap{display:none;margin-top:14px;}
+.freq-bars{display:flex;align-items:flex-end;gap:2px;height:58px;}
+.fb{display:flex;flex-direction:column;align-items:center;flex:1;}
+.fb-bar{width:100%;border-radius:2px 2px 0 0;transition:height .4s;min-height:2px;}
+.fb-lbl{font-family:'Share Tech Mono',monospace;font-size:7px;color:var(--fg-dim);margin-top:2px;}
+/* buttons */
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;}
+.btn{font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:10px 20px;border:none;border-radius:8px;cursor:pointer;transition:transform .12s,box-shadow .2s;outline:none;}
+.btn:active{transform:scale(.97);}
+.btn:hover{transform:translateY(-2px);}
+.btn-encrypt{background:linear-gradient(135deg,#003a22,#006040);color:var(--green);box-shadow:0 4px 18px #00ff8830;}
+.btn-encrypt:hover{box-shadow:0 6px 28px #00ff8860;}
+.btn-decrypt{background:linear-gradient(135deg,#001e40,#003060);color:var(--accent);box-shadow:0 4px 18px #00d4ff30;}
+.btn-decrypt:hover{box-shadow:0 6px 28px #00d4ff60;}
+.btn-copy{background:var(--surface2);color:var(--fg-muted);border:1px solid var(--border);}
+.btn-copy:hover{border-color:var(--border-l);color:var(--fg);}
+.btn-clear{background:var(--surface2);color:var(--fg-dim);border:1px solid var(--border);}
+.btn-clear:hover{border-color:var(--red-bd);color:var(--red);}
+.btn-random{background:linear-gradient(135deg,#1a0040,#300060);color:var(--purple);border:1px solid #4a108090;}
+.btn-swap{background:linear-gradient(135deg,#002030,#003850);color:var(--accent);border:1px solid var(--accent-d);}
+.shortcut-hint{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--fg-dim);margin-top:8px;}
+.shortcut-hint kbd{background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:1px 5px;font-size:9px;color:var(--fg-muted);}
+.arrow-row{text-align:center;padding:6px 0;font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:.2em;color:var(--fg-dim);animation:arrow-blink 2s ease-in-out infinite;}
+@keyframes arrow-blink{0%,100%{opacity:.4;}50%{opacity:1;}}
+#status{font-family:'Share Tech Mono',monospace;font-size:12px;padding:10px 14px;border-radius:8px;min-height:38px;display:flex;align-items:center;gap:8px;transition:all .3s;}
+#status.ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green-bd);}
+#status.err{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd);}
+#status.idle{background:var(--surface2);color:var(--fg-dim);border:1px solid var(--border);}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;}
+.stat-tile{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:14px 10px;text-align:center;}
+.stat-val{font-family:'Orbitron',monospace;font-size:22px;font-weight:900;color:var(--accent);line-height:1;}
+.stat-lbl{font-size:9px;letter-spacing:.15em;color:var(--fg-dim);text-transform:uppercase;margin-top:4px;}
+.trace-wrap{margin-top:14px;display:none;}
+.trace-label{font-family:'Orbitron',monospace;font-size:10px;letter-spacing:.15em;color:var(--fg-dim);text-transform:uppercase;margin-bottom:8px;}
+#trace-box{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:'Share Tech Mono',monospace;font-size:11px;color:#4a7a9b;line-height:1.8;max-height:200px;overflow-y:auto;white-space:pre;}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:20px;}
+.tab{font-family:'Orbitron',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:10px 16px;background:none;border:none;color:var(--fg-dim);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;margin-bottom:-1px;}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;}
+.history-list{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding-right:4px;}
+.history-item{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;cursor:pointer;transition:border-color .2s;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;}
+.history-item:hover{border-color:var(--border-l);}
+.hist-badge{font-family:'Orbitron',monospace;font-size:8px;font-weight:700;letter-spacing:.1em;padding:3px 8px;border-radius:12px;}
+.hist-enc{background:#001520;color:var(--accent);border:1px solid #0e4060;}
+.hist-dec{background:var(--green-bg);color:var(--green);border:1px solid var(--green-bd);}
+.hist-text{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--fg-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.hist-time{font-size:10px;color:var(--fg-dim);}
+.hist-empty{text-align:center;color:var(--fg-dim);font-size:13px;padding:20px;font-family:'Share Tech Mono',monospace;}
+.about-section{margin-bottom:20px;}
+.about-section h3{font-family:'Orbitron',monospace;font-size:12px;letter-spacing:.12em;color:var(--accent);text-transform:uppercase;margin-bottom:10px;}
+.about-section p{font-size:14px;line-height:1.7;color:var(--fg-muted);font-weight:300;}
+.formula{font-family:'Share Tech Mono',monospace;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px;margin:10px 0;font-size:12px;color:var(--accent);line-height:2;}
+#toast{position:fixed;bottom:30px;right:30px;background:#001520;border:1px solid var(--accent);color:var(--accent);font-family:'Share Tech Mono',monospace;font-size:12px;padding:10px 18px;border-radius:8px;box-shadow:var(--glow-a);transform:translateY(80px);opacity:0;transition:all .3s cubic-bezier(.34,1.56,.64,1);z-index:999;}
+#toast.show{transform:translateY(0);opacity:1;}
+footer{text-align:center;padding:30px 0;border-top:1px solid var(--border);color:var(--fg-dim);font-size:11px;letter-spacing:.1em;font-family:'Share Tech Mono',monospace;}
+footer span{color:var(--accent);}
+@media(max-width:600px){h1{font-size:22px;}.stats-row{grid-template-columns:repeat(2,1fr);}.btn{font-size:9px;padding:9px 14px;}}
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+<div id="toast"></div>
+<div class="page">
+
+<header>
+  <div class="logo-ring"><span>H</span></div>
+  <h1>HILL CIPHER</h1>
+  <div class="subtitle">n × n Matrix · Mod 26 · Classical Cryptography</div>
+  <div class="accent-bar"></div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('cipher')">⬡ Cipher Tool</button>
+  <button class="tab" onclick="switchTab('history')">◈ History</button>
+  <button class="tab" onclick="switchTab('about')">◎ How It Works</button>
+</div>
+
+<!-- CIPHER TAB -->
+<div id="tab-cipher" class="tab-panel active">
+
+  <!-- KEY CARD -->
+  <div class="card">
+    <div class="card-title">Key Matrix</div>
+    <label>Key Phrase <span style="color:var(--fg-dim);font-size:10px;">(letters only — length must be a perfect square: 4, 9, 16, 25, 36…)</span></label>
+    <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+      <input type="text" id="key-input" placeholder="e.g. gybnqkurp  (9 letters → 3×3)" autocomplete="off" oninput="onKeyChange()" style="flex:1;min-width:200px;"/>
+      <button class="btn btn-random" onclick="randomKey()">⚄ Random Key</button>
+    </div>
+    <div class="key-hint">4 letters → 2×2 &nbsp;|&nbsp; 9 → 3×3 &nbsp;|&nbsp; 16 → 4×4 &nbsp;|&nbsp; 25 → 5×5 &nbsp;|&nbsp; 36 → 6×6</div>
+
+    <!-- Progress bar toward next perfect square -->
+    <div class="prog-row" id="prog-row" style="display:none;">
+      <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+      <div class="prog-lbl" id="prog-lbl"></div>
+    </div>
+
+    <div id="key-badge" class="key-badge"></div>
+
+    <!-- Detailed error reason panel -->
+    <div id="key-reason">
+      <div class="r-title" id="r-title"></div>
+      <div class="r-body" id="r-body"></div>
+      <div class="r-fix" id="r-fix"></div>
+    </div>
+
+    <!-- Suggestions while typing / on error -->
+    <div class="sug-section" id="key-sug">
+      <div class="sug-label">✦ Verified invertible key phrases — click to use:</div>
+      <div class="sug-chips" id="sug-chips"></div>
+    </div>
+
+    <!-- Strength meter (valid key only) -->
+    <div class="strength-wrap" id="strength-wrap">
+      <div class="strength-title" id="strength-title">Key Strength</div>
+      <div class="strength-bars" id="strength-bars">
+        <div class="strength-seg"></div><div class="strength-seg"></div>
+        <div class="strength-seg"></div><div class="strength-seg"></div>
+        <div class="strength-seg"></div>
+      </div>
+    </div>
+
+    <div id="matrix-wrap">
+      <div class="matrix-title" id="matrix-title"></div>
+      <div class="matrix-grid" id="matrix-grid"></div>
+    </div>
+  </div>
+
+  <!-- STEP 1 — PLAIN TEXT -->
+  <div class="card">
+    <span class="step-badge step-plain">Step 1 — Plain Text</span>
+    <label>Your Message</label>
+    <textarea id="plain-text" rows="4" placeholder="Type your message here…" oninput="onPlainChange()"></textarea>
+    <div class="char-info" id="plain-info"></div>
+
+    <!-- Sample messages -->
+    <div class="plain-samples" id="plain-samples">
+      <div class="sug-label" style="margin-bottom:6px;">✦ Try a sample message:</div>
+      <span class="plain-chip" onclick="setSample('Hello World')">Hello World</span>
+      <span class="plain-chip" onclick="setSample('Attack at dawn')">Attack at dawn</span>
+      <span class="plain-chip" onclick="setSample('The quick brown fox')">The quick brown fox</span>
+      <span class="plain-chip" onclick="setSample('Meet me at midnight')">Meet me at midnight</span>
+      <span class="plain-chip" onclick="setSample('Cryptography is fun')">Cryptography is fun</span>
+    </div>
+
+    <!-- Letter frequency chart -->
+    <div class="freq-wrap" id="freq-wrap">
+      <div class="sug-label">Letter Frequency in Message</div>
+      <div class="freq-bars" id="freq-bars"></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-encrypt" onclick="doEncrypt()">▶ Encrypt</button>
+      <button class="btn btn-copy" onclick="copyText('plain-text')">⧉ Copy</button>
+      <button class="btn btn-clear" onclick="clearAll()">✕ Clear All</button>
+    </div>
+    <div class="shortcut-hint">Tip: <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to encrypt &nbsp;·&nbsp; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> to decrypt</div>
+  </div>
+
+  <div class="arrow-row">▼ &nbsp; ENCRYPT &nbsp; ▼</div>
+
+  <!-- STEP 2 — CIPHER TEXT -->
+  <div class="card">
+    <span class="step-badge step-cipher">Step 2 — Encrypted Output</span>
+    <label>Cipher Text <span style="color:var(--fg-dim);font-size:10px;">(auto-filled · or paste a cipher to decrypt)</span></label>
+    <textarea id="cipher-text" rows="4" class="cipher-out" placeholder="Encrypted output will appear here…" oninput="onCipherChange()"></textarea>
+    <div class="char-info" id="cipher-info"></div>
+    <div class="btn-row">
+      <button class="btn btn-decrypt" onclick="doDecrypt()">▶ Decrypt</button>
+      <button class="btn btn-copy" onclick="copyText('cipher-text')">⧉ Copy Cipher</button>
+      <button class="btn btn-swap" onclick="swapTexts()">⇄ Swap Plain↔Cipher</button>
+    </div>
+  </div>
+
+  <div class="arrow-row">▼ &nbsp; DECRYPT &nbsp; ▼</div>
+
+  <!-- STEP 3 — DECRYPTED -->
+  <div class="card">
+    <span class="step-badge step-decrpt">Step 3 — Decrypted Output</span>
+    <label>Recovered Plain Text</label>
+    <textarea id="decrpt-text" rows="4" class="decrpt-out" placeholder="Decrypted text will appear here…" readonly></textarea>
+    <div class="read-only-hint">Read-only — auto-filled when you click Decrypt</div>
+    <div class="btn-row">
+      <button class="btn btn-copy" onclick="copyText('decrpt-text')">⧉ Copy Decrypted</button>
+    </div>
+  </div>
+
+  <!-- STATUS + STATS -->
+  <div class="card">
+    <div id="status" class="idle">
+      <span id="status-icon">◈</span>
+      <span id="status-msg">Ready — enter a key and message above</span>
+    </div>
+    <div class="stats-row">
+      <div class="stat-tile"><div class="stat-val" id="stat-blocks">—</div><div class="stat-lbl">Blocks</div></div>
+      <div class="stat-tile"><div class="stat-val" id="stat-in">—</div><div class="stat-lbl">Input Chars</div></div>
+      <div class="stat-tile"><div class="stat-val" id="stat-out">—</div><div class="stat-lbl">Output Chars</div></div>
+      <div class="stat-tile"><div class="stat-val" id="stat-pad">—</div><div class="stat-lbl">Padding</div></div>
+    </div>
+    <div class="trace-wrap" id="trace-wrap">
+      <div class="trace-label">Block-by-Block Trace</div>
+      <div id="trace-box"></div>
+    </div>
+  </div>
+
+</div><!-- /tab-cipher -->
+
+<!-- HISTORY TAB -->
+<div id="tab-history" class="tab-panel">
+  <div class="card">
+    <div class="card-title">Operation History</div>
+    <div class="history-list" id="history-list">
+      <div class="hist-empty">No operations yet — encrypt or decrypt something first</div>
+    </div>
+    <div class="btn-row" style="margin-top:16px;">
+      <button class="btn btn-clear" onclick="clearHistory()">✕ Clear History</button>
+    </div>
+  </div>
+</div>
+
+<!-- ABOUT TAB -->
+<div id="tab-about" class="tab-panel">
+  <div class="card">
+    <div class="card-title">How the Hill Cipher Works</div>
+    <div class="about-section">
+      <h3>Overview</h3>
+      <p>The Hill Cipher is a polygraphic substitution cipher based on linear algebra. It encrypts blocks of letters simultaneously using matrix multiplication over modular arithmetic (mod 26).</p>
+    </div>
+    <div class="about-section">
+      <h3>Encryption</h3>
+      <p>Each block of n plaintext letters is converted to a vector of numbers (A=0, B=1…Z=25) and multiplied by the n×n key matrix K:</p>
+      <div class="formula">C = K · P  (mod 26)
+
+Example (2×2 key "gybn", plaintext "HI"):
+K = [[6,24],[1,13]]   P = [7,8]
+C = [(6·7 + 24·8) mod 26, (1·7 + 13·8) mod 26]
+  = [234 mod 26, 111 mod 26] = [0, 7] = "AH"</div>
+    </div>
+    <div class="about-section">
+      <h3>Decryption</h3>
+      <p>Decryption uses the modular inverse of K, computed via Gauss-Jordan elimination entirely in mod 26 — no floating-point errors, works for any n×n size.</p>
+      <div class="formula">P = K⁻¹ · C  (mod 26)
+
+K must satisfy: gcd(det(K) mod 26, 26) = 1
+Valid det values: 1, 3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25</div>
+    </div>
+    <div class="about-section">
+      <h3>Why Some Keys Fail</h3>
+      <p>26 = 2 × 13. If det(K) mod 26 is 0, even, or a multiple of 13, the matrix has no inverse in mod-26 arithmetic, so decryption is impossible.</p>
+      <div class="formula">det mod 26 = 0          → singular matrix (rows are dependent)
+det mod 26 is even     → shares factor 2 with 26
+det mod 26 is mult. 13 → shares factor 13 with 26</div>
+    </div>
+    <div class="about-section">
+      <h3>Key Size Guide</h3>
+      <div class="formula"> 4 letters → 2×2  (2 letters per block)
+ 9 letters → 3×3  (3 letters per block)
+16 letters → 4×4  (4 letters per block)
+25 letters → 5×5  (5 letters per block)
+36 letters → 6×6  (6 letters per block)</div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <span>Aadhya A</span> &nbsp;&amp;&nbsp; <span>Nisarga Kalkoor T</span>
+  &nbsp;·&nbsp; Hill Cipher &nbsp;·&nbsp; mod 26 &nbsp;·&nbsp; Classical Cryptography
+</footer>
+</div>
+
+<script>
+/* ── BACKGROUND CANVAS ─────────────────────────────────────── */
+const cvs=document.getElementById('bg-canvas'),ctx=cvs.getContext('2d');
+let W,H;
+function resize(){W=cvs.width=window.innerWidth;H=cvs.height=window.innerHeight;}
+resize();window.addEventListener('resize',resize);
+const DOTS=[];
+function buildDots(){DOTS.length=0;for(let y=0;y<H;y+=32)for(let x=0;x<W;x+=32)DOTS.push({x,y});}
+buildDots();window.addEventListener('resize',buildDots);
+const CHARS='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@%&'.split('');
+class Particle{
+  constructor(){this.reset(Math.random()*2000);}
+  reset(age=0){this.x=Math.random()*W;this.y=Math.random()*H;this.vx=(Math.random()-.5)*.3;this.vy=-Math.random()*.8-.2;this.life=200+Math.random()*600;this.age=age;this.ch=CHARS[Math.floor(Math.random()*CHARS.length)];this.sz=7+Math.floor(Math.random()*4);}
+  step(){this.x+=this.vx;this.y+=this.vy;this.age++;if(this.age>=this.life||this.y<-20)this.reset();}
+  get alpha(){return Math.max(0,1-this.age/this.life)*.25;}
+}
+const PARTS=[...Array(60)].map(()=>new Particle());
+let scanY=0;
+function frame(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0d1826';DOTS.forEach(d=>ctx.fillRect(d.x,d.y,1.5,1.5));
+  const sg=ctx.createLinearGradient(0,scanY-2,0,scanY+4);
+  sg.addColorStop(0,'transparent');sg.addColorStop(.5,'rgba(0,212,255,.06)');sg.addColorStop(1,'transparent');
+  ctx.fillStyle=sg;ctx.fillRect(0,scanY-2,W,6);scanY=(scanY+2)%H;
+  PARTS.forEach(p=>{p.step();if(p.alpha<.01)return;ctx.globalAlpha=p.alpha;ctx.fillStyle='#8ac4e0';ctx.font=`${p.sz}px 'Share Tech Mono',monospace`;ctx.fillText(p.ch,p.x,p.y);});
+  ctx.globalAlpha=1;requestAnimationFrame(frame);
+}
+frame();
+
+/* ── TABS ──────────────────────────────────────────────────── */
+function switchTab(id){
+  document.querySelectorAll('.tab').forEach((t,i)=>{t.classList.toggle('active',['cipher','history','about'][i]===id);});
+  document.querySelectorAll('.tab-panel').forEach(p=>{p.classList.toggle('active',p.id==='tab-'+id);});
+  if(id==='history')renderHistory();
+}
+
+/* ── CORE MATH — modular Gauss-Jordan, any n×n ─────────────── */
+function mod26(n){return((n%26)+26)%26;}
+function gcd(a,b){while(b){[a,b]=[b,a%b];}return a;}
+function modInv(a,m=26){
+  a=((a%m)+m)%m;
+  let[or,r]=[a,m],[os,s]=[1,0];
+  while(r){const q=Math.floor(or/r);[or,r]=[r,or-q*r];[os,s]=[s,os-q*s];}
+  if(or!==1)return null;
+  return((os%m)+m)%m;
+}
+function modGaussInvert(M){
+  const n=M.length,MOD=26;
+  const A=M.map((row,i)=>{const a=[...row.map(v=>mod26(v))];for(let j=0;j<n;j++)a.push(i===j?1:0);return a;});
+  let det=1;
+  for(let col=0;col<n;col++){
+    let pr=-1;
+    for(let r=col;r<n;r++){if(modInv(A[r][col],MOD)!==null){pr=r;break;}}
+    if(pr===-1)return{detMod:0,inv:null};
+    if(pr!==col){[A[col],A[pr]]=[A[pr],A[col]];det=mod26(-det);}
+    const pv=A[col][col],pvi=modInv(pv,MOD);
+    det=mod26(det*pv);
+    for(let j=0;j<2*n;j++)A[col][j]=mod26(A[col][j]*pvi);
+    for(let r=0;r<n;r++){if(r===col)continue;const f=A[r][col];if(!f)continue;for(let j=0;j<2*n;j++)A[r][j]=mod26(A[r][j]-f*A[col][j]);}
+  }
+  if(gcd(det,MOD)!==1)return{detMod:det,inv:null};
+  return{detMod:det,inv:A.map(row=>row.slice(n))};
+}
+function invertKey(K){
+  const{detMod,inv}=modGaussInvert(K);
+  if(!inv){if(!detMod)throw new Error('det=0 mod26');throw new Error(`det=${detMod} not coprime with 26`);}
+  return inv;
+}
+function detMod26(K){return modGaussInvert(K).detMod;}
+function matVecMul(K,v){return K.map(row=>mod26(row.reduce((s,k,c)=>s+k*v[c],0)));}
+
+/* ── TEXT HELPERS ──────────────────────────────────────────── */
+function normalize(t){return t.split('').filter(c=>/[a-zA-Z]/.test(c)).join('').toLowerCase();}
+function parseKey(raw){
+  const cl=normalize(raw),n=Math.round(Math.sqrt(cl.length));
+  if(n<2||n*n!==cl.length)return[null,null];
+  const nums=cl.split('').map(c=>c.charCodeAt(0)-97);
+  return[Array.from({length:n},(_,i)=>nums.slice(i*n,(i+1)*n)),n];
+}
+function encryptMsg(K,n,text){
+  const oc=text.split('').filter(c=>/[a-zA-Z]/.test(c));
+  let cl=normalize(text);
+  const pad=cl.length%n?(n-cl.length%n):0;
+  while(cl.length%n){cl+='x';oc.push('x');}
+  const nums=cl.split('').map(c=>c.charCodeAt(0)-97);
+  let out='';const trace=[];
+  for(let i=0;i<nums.length;i+=n){
+    const blk=nums.slice(i,i+n),res=matVecMul(K,blk);
+    let word='';
+    res.forEach((x,j)=>{const ch=String.fromCharCode(x+97);const src=oc[i+j]||'a';word+=src===src.toUpperCase()&&src!==src.toLowerCase()?ch.toUpperCase():ch;});
+    out+=word;
+    trace.push(`  block ${i/n+1}: [${blk.map(v=>String.fromCharCode(v+65)).join('')}]=[${blk}] → [${res}]=[${res.map(v=>String.fromCharCode(v+65)).join('')}]   "${cl.slice(i,i+n)}" → "${word.toLowerCase()}"`);
+  }
+  return[out,trace,nums.length,out.length,pad];
+}
+function decryptMsg(K,n,text){
+  const oc=text.split('').filter(c=>/[a-zA-Z]/.test(c));
+  const cl=normalize(text);
+  if(cl.length%n!==0)throw new Error(`Cipher length (${cl.length}) must be a multiple of ${n}`);
+  const Ki=invertKey(K);
+  const nums=cl.split('').map(c=>c.charCodeAt(0)-97);
+  let out='';const trace=[];
+  for(let i=0;i<nums.length;i+=n){
+    const blk=nums.slice(i,i+n),res=matVecMul(Ki,blk);
+    let word='';
+    res.forEach((x,j)=>{const ch=String.fromCharCode(x+97);const src=oc[i+j]||'a';word+=src===src.toUpperCase()&&src!==src.toLowerCase()?ch.toUpperCase():ch;});
+    out+=word;
+    trace.push(`  block ${i/n+1}: [${blk.map(v=>String.fromCharCode(v+65)).join('')}]=[${blk}] → [${res}]=[${res.map(v=>String.fromCharCode(v+65)).join('')}]   "${cl.slice(i,i+n)}" → "${word.toLowerCase()}"`);
+  }
+  return[out,trace,nums.length,out.length,0];
+}
+
+/* ── VERIFIED KEY SUGGESTIONS ──────────────────────────────── */
+// Seed phrases — runtime-verified before display
+const SEEDS={
+  2:['gybn','hill','lock','math','zinc','warp','flux','grid','best','keys'],
+  3:['gybnqkurp','hillcipher','cryptkeys','matrixkey','cipherkey','securekys','blockcode','gridmaths','alphabetn','codebreak'],
+  4:['hillmatrix','cryptblock','securelock','abcdefghij','mathcipher','zincmatrix','codebreakx','keyphrasey','flashcrypt','moonlight0'],
+  5:['gybnqkurpxabcde','hillcipherkeysab','cryptomatrixkeyb','securecipherabcd','blockmatrixcodey'],
+  6:['gybnqkurpxabcdefghij','hillcipherkeyabcdefg','cryptomatrixkeyabcde']
+};
+const VERIFIED={};
+function ensureSuggestions(n,want=6){
+  if(!VERIFIED[n])VERIFIED[n]=[];
+  // Verify seeds first
+  for(const w of(SEEDS[n]||[])){
+    if(VERIFIED[n].length>=want)break;
+    if(VERIFIED[n].includes(w))continue;
+    const[K]=parseKey(w);if(!K)continue;
+    try{invertKey(K);VERIFIED[n].push(w);}catch(e){}
+  }
+  // Fill remainder with random
+  let attempts=0;
+  while(VERIFIED[n].length<want&&attempts<600){
+    attempts++;
+    const letters=Array.from({length:n*n},()=>String.fromCharCode(97+Math.floor(Math.random()*26))).join('');
+    const[K]=parseKey(letters);if(!K)continue;
+    try{invertKey(K);if(!VERIFIED[n].includes(letters))VERIFIED[n].push(letters);}catch(e){}
+  }
+}
+[2,3,4,5,6].forEach(n=>ensureSuggestions(n,6));
+
+/* ── PERFECT SQUARES ───────────────────────────────────────── */
+const SQ=[4,9,16,25,36,49];
+function nextSQ(l){return SQ.find(s=>s>=l)||SQ[SQ.length-1];}
+function prevSQ(l){return[...SQ].reverse().find(s=>s<l)??0;}
+
+/* ── KEY UI ────────────────────────────────────────────────── */
+let currentK=null,currentN=null;
+
+function onKeyChange(){
+  const raw=document.getElementById('key-input').value;
+  const badge=document.getElementById('key-badge');
+  const mwrap=document.getElementById('matrix-wrap');
+  const cleaned=normalize(raw);
+  const len=cleaned.length;
+
+  // Reset panels
+  document.getElementById('key-reason').style.display='none';
+  document.getElementById('key-sug').style.display='none';
+  document.getElementById('strength-wrap').style.display='none';
+  mwrap.style.display='none';
+  currentK=null;currentN=null;
+
+  if(!raw.trim()){
+    badge.className='key-badge';badge.textContent='';
+    document.getElementById('prog-row').style.display='none';
+    return;
+  }
+
+  // Progress bar
+  if(len>0&&len<49){
+    const nxt=nextSQ(len),prv=prevSQ(len);
+    const pct=((len-prv)/(nxt-prv))*100;
+    const sqN=Math.round(Math.sqrt(nxt));
+    const rem=nxt-len;
+    document.getElementById('prog-row').style.display='flex';
+    const fill=document.getElementById('prog-fill');
+    fill.style.width=pct+'%';
+    fill.style.background=rem===0?'var(--green)':'var(--accent)';
+    document.getElementById('prog-lbl').textContent=rem===0?`${sqN}×${sqN} ready`:`+${rem} → ${sqN}×${sqN}`;
+  } else {
+    document.getElementById('prog-row').style.display='none';
+  }
+
+  const[K,n]=parseKey(raw);
+  if(!K){
+    const nxt=nextSQ(len),sqN=Math.round(Math.sqrt(nxt)),rem=nxt-len;
+    badge.className='key-badge warn';
+    badge.textContent=`◈  ${len} letter${len!==1?'s':''} entered — need ${rem} more for a ${sqN}×${sqN} key`;
+    showSuggestions(sqN);
+    return;
+  }
+
+  // Valid square length — check invertibility
+  let invertible=true,errMsg='';
+  try{invertKey(K);}catch(e){invertible=false;errMsg=e.message;}
+  const dv=detMod26(K);
+
+  // Draw matrix
+  const cellPx=n<=4?40:n<=5?34:n<=6?28:24;
+  const fz=n<=4?'12px':n<=6?'10px':'8px';
+  const mgrid=document.getElementById('matrix-grid');
+  const mtitle=document.getElementById('matrix-title');
+  mgrid.style.gridTemplateColumns=`repeat(${n},${cellPx}px)`;
+  mgrid.innerHTML='';
+  K.flat().forEach((v,i)=>{
+    const cell=document.createElement('div');
+    cell.className='matrix-cell'+(invertible?'':' inv-err');
+    cell.style.cssText=`width:${cellPx}px;height:${cellPx}px;font-size:${fz};animation-delay:${i*22}ms`;
+    cell.textContent=v;mgrid.appendChild(cell);
+  });
+  mtitle.textContent=`${n}×${n} matrix   det mod 26 = ${dv}   ${invertible?'✓ invertible':'✗ NOT invertible'}`;
+  mtitle.style.color=invertible?'var(--green)':'var(--red)';
+  mwrap.style.display='block';
+
+  if(invertible){
+    currentK=K;currentN=n;
+    badge.className='key-badge ok';
+    badge.textContent=`✓  Valid ${n}×${n} key — det = ${dv} — ready to encrypt`;
+    showKeyStrength(K,n);
+  } else {
+    badge.className='key-badge err';
+    badge.textContent=`✗  Invalid key — not invertible mod 26`;
+    showKeyReason(dv,n);
+    showSuggestions(n);
+  }
+  onPlainChange();onCipherChange();
+}
+
+function showKeyReason(dv,n){
+  const panel=document.getElementById('key-reason');
+  const title=document.getElementById('r-title');
+  const body=document.getElementById('r-body');
+  const fix=document.getElementById('r-fix');
+
+  title.textContent=`⚠  Why this ${n}×${n} key cannot be used`;
+
+  if(dv===0){
+    body.innerHTML=`det(K) mod 26 = <b>0</b><br>
+The matrix rows are linearly dependent — it is singular and cannot be inverted in any number system.<br>
+This often happens when two rows are multiples of each other, or one row is all zeros mod 26.`;
+    fix.innerHTML=`🔧 Change 1–2 letters in your key phrase. Even a single character often shifts the determinant away from 0. Or click a suggestion below.`;
+  } else if(dv%2===0){
+    body.innerHTML=`det(K) mod 26 = <b>${dv}</b>  (even number)<br>
+Since 26 = 2 × 13, an even determinant shares factor <b>2</b> with 26.<br>
+Modular inverse requires gcd(det, 26) = 1, but gcd(${dv}, 26) = ${gcd(dv,26)} ≠ 1, so det⁻¹ mod 26 does not exist.`;
+    fix.innerHTML=`🔧 You need the det to be odd AND not a multiple of 13. Valid values: 1, 3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25.`;
+  } else if(dv%13===0){
+    body.innerHTML=`det(K) mod 26 = <b>${dv}</b>  (multiple of 13)<br>
+Since 26 = 2 × 13, a det that is a multiple of <b>13</b> shares a factor with 26.<br>
+gcd(${dv}, 26) = ${gcd(dv,26)} ≠ 1, so the modular inverse of the determinant does not exist.`;
+    fix.innerHTML=`🔧 Change a few letters to shift det away from multiples of 13. Suggestions below are all verified invertible.`;
+  } else {
+    body.innerHTML=`det(K) mod 26 = <b>${dv}</b><br>
+gcd(${dv}, 26) = ${gcd(dv,26)} ≠ 1. The determinant is not coprime with 26, so its modular inverse does not exist.`;
+    fix.innerHTML=`🔧 Use the suggestions below or click ⚄ Random Key to auto-generate a valid key.`;
+  }
+  panel.style.display='block';
+}
+
+function showSuggestions(n){
+  ensureSuggestions(n,6);
+  const pool=VERIFIED[n]||[];
+  if(!pool.length)return;
+  const chips=document.getElementById('sug-chips');
+  chips.innerHTML='';
+  pool.slice(0,6).forEach(word=>{
+    const sqN=Math.round(Math.sqrt(word.length));
+    const chip=document.createElement('span');
+    chip.className='sug-chip';
+    chip.innerHTML=`${word}<span class="cdim">${sqN}×${sqN}</span>`;
+    chip.onclick=()=>{document.getElementById('key-input').value=word;onKeyChange();};
+    chips.appendChild(chip);
+  });
+  document.getElementById('key-sug').style.display='block';
+}
+
+function showKeyStrength(K,n){
+  const dv=detMod26(K);
+  const vals=K.flat();
+  const unique=new Set(vals).size;
+  const entropyScore=unique/Math.min(vals.length,26);
+  const detScore=[1,3,5,7,9,11,15,17,19,21,23,25].includes(dv)?1:0;
+  const sizeScore=Math.min(n/6,1);
+  const total=entropyScore*0.5+detScore*0.3+sizeScore*0.2;
+  const filled=Math.max(1,Math.ceil(total*5));
+  const colors=['#ff4466','#ff8844','#ffaa00','#88dd00','#00ff88'];
+  const col=colors[Math.min(filled-1,4)];
+  document.getElementById('strength-bars').querySelectorAll('.strength-seg').forEach((s,i)=>{
+    s.style.background=i<filled?col:'var(--border)';
+  });
+  const levels=['Very Weak','Weak','Moderate','Strong','Very Strong'];
+  document.getElementById('strength-title').textContent=`Key Strength: ${levels[filled-1]}`;
+  document.getElementById('strength-wrap').style.display='block';
+}
+
+/* ── PLAIN TEXT COUNTER + FREQUENCY CHART ──────────────────── */
+function onPlainChange(){
+  const val=document.getElementById('plain-text').value;
+  const letters=normalize(val);
+  const info=document.getElementById('plain-info');
+  const fw=document.getElementById('freq-wrap');
+  const samples=document.getElementById('plain-samples');
+
+  if(!val){info.style.display='none';fw.style.display='none';samples.style.display='block';return;}
+  samples.style.display='none';
+
+  // Char info
+  info.style.display='flex';
+  let padNote='';
+  if(currentN&&letters.length%currentN!==0){
+    const need=currentN-(letters.length%currentN);
+    padNote=`<span class="pad">&nbsp;(+${need} padding 'x' will be added)</span>`;
+  }
+  info.innerHTML=`Total: <span>${val.length}</span> &nbsp; Letters: <span>${letters.length}</span> &nbsp; Other: <span>${val.length-letters.length}</span>${padNote}`;
+
+  // Frequency chart
+  if(letters.length>=2){
+    fw.style.display='block';
+    const freq={};
+    for(const c of letters)freq[c]=(freq[c]||0)+1;
+    const mx=Math.max(...Object.values(freq),1);
+    const bars=document.getElementById('freq-bars');
+    bars.innerHTML='';
+    for(let i=0;i<26;i++){
+      const c=String.fromCharCode(97+i),cnt=freq[c]||0;
+      const h=Math.round((cnt/mx)*50)||0;
+      const opacity=cnt?'.85':'.15';
+      const bg=cnt?'var(--accent)':'var(--border)';
+      bars.innerHTML+=`<div class="fb"><div class="fb-bar" style="height:${h}px;opacity:${opacity};background:${bg};" title="${c.toUpperCase()}=${cnt}"></div><div class="fb-lbl">${c.toUpperCase()}</div></div>`;
+    }
+  } else {
+    fw.style.display='none';
+  }
+}
+
+function onCipherChange(){
+  const val=document.getElementById('cipher-text').value;
+  const letters=normalize(val);
+  const info=document.getElementById('cipher-info');
+  if(!val){info.style.display='none';return;}
+  info.style.display='flex';
+  let warn='';
+  if(currentN&&letters.length%currentN!==0){
+    warn=`&nbsp;<span class="warn">⚠ ${letters.length} letters — not divisible by block size ${currentN}</span>`;
+  }
+  info.innerHTML=`Letters: <span>${letters.length}</span>${warn}`;
+}
+
+function setSample(text){
+  document.getElementById('plain-text').value=text;
+  onPlainChange();
+}
+
+/* ── RANDOM KEY ────────────────────────────────────────────── */
+function randomKey(){
+  const sizes=[4,9,16,25,36];
+  for(let a=0;a<400;a++){
+    const n2=sizes[Math.floor(Math.random()*sizes.length)];
+    const word=Array.from({length:n2},()=>String.fromCharCode(97+Math.floor(Math.random()*26))).join('');
+    const[K]=parseKey(word);if(!K)continue;
+    try{invertKey(K);document.getElementById('key-input').value=word;onKeyChange();return;}catch(e){}
+  }
+  setStatus('Could not find invertible key — try again','err');
+}
+
+/* ── SWAP ──────────────────────────────────────────────────── */
+function swapTexts(){
+  const p=document.getElementById('plain-text'),c=document.getElementById('cipher-text');
+  const tmp=p.value;p.value=c.value;c.value=tmp;
+  onPlainChange();onCipherChange();
+  showToast('⇄ Plain and Cipher text swapped');
+}
+
+/* ── STATUS + STATS ────────────────────────────────────────── */
+function setStatus(msg,type='ok'){
+  const el=document.getElementById('status');
+  el.className=type;
+  document.getElementById('status-icon').textContent=type==='ok'?'✓':type==='err'?'✗':'◈';
+  const msgEl=document.getElementById('status-msg');
+  msgEl.textContent='';let i=0;
+  const t=setInterval(()=>{msgEl.textContent=msg.slice(0,++i);if(i>=msg.length)clearInterval(t);},14);
+}
+function animStat(id,val){
+  const el=document.getElementById(id);const start=parseInt(el.textContent)||0;let step=0;
+  const t=setInterval(()=>{step++;el.textContent=Math.round(start+(val-start)*(step/14));if(step>=14){el.textContent=val;clearInterval(t);}},300/14);
+}
+function showTrace(lines){
+  document.getElementById('trace-box').textContent=lines.join('\n');
+  document.getElementById('trace-wrap').style.display='block';
+}
+
+/* ── TYPEWRITER ────────────────────────────────────────────── */
+function typewriterInsert(id,text,delay=16){
+  const el=document.getElementById(id);el.value='';let i=0;
+  const t=setInterval(()=>{el.value=text.slice(0,++i);if(i>=text.length)clearInterval(t);},delay);
+}
+
+/* ── ENCRYPT / DECRYPT ─────────────────────────────────────── */
+function doEncrypt(){
+  if(!currentK){setStatus('Enter a valid key first','err');return;}
+  const msg=document.getElementById('plain-text').value.trim();
+  if(!msg){setStatus('Step 1: type your message first','err');return;}
+  try{
+    const[result,trace,nIn,nOut,pad]=encryptMsg(currentK,currentN,msg);
+    typewriterInsert('cipher-text',result);
+    document.getElementById('decrpt-text').value='';
+    const blocks=nIn/currentN;
+    animStat('stat-blocks',blocks);animStat('stat-in',nIn);animStat('stat-out',nOut);animStat('stat-pad',pad);
+    showTrace(trace);
+    setStatus(`Encrypted — ${blocks} block${blocks>1?'s':''}${pad?`, ${pad} padding char${pad>1?'s':''} added`:''}, output: ${nOut} chars`,'ok');
+    addHistory('enc',msg,result,document.getElementById('key-input').value);
+    glowBorder('cipher-text','var(--accent)');
+    onCipherChange();
+  }catch(e){setStatus(e.message,'err');}
+}
+
+function doDecrypt(){
+  if(!currentK){setStatus('Enter a valid key first','err');return;}
+  const src=document.getElementById('cipher-text').value.trim();
+  if(!src){setStatus('Step 2: enter cipher text first','err');return;}
+  try{
+    const[result,trace,nIn,nOut]=decryptMsg(currentK,currentN,src);
+    typewriterInsert('decrpt-text',result,18);
+    const blocks=nIn/currentN;
+    animStat('stat-blocks',blocks);animStat('stat-in',nIn);animStat('stat-out',nOut);animStat('stat-pad',0);
+    showTrace(trace);
+    setStatus(`Decrypted — ${blocks} block${blocks>1?'s':''}, see Step 3 below`,'ok');
+    addHistory('dec',src,result,document.getElementById('key-input').value);
+    glowBorder('decrpt-text','var(--green)');
+  }catch(e){setStatus(e.message,'err');}
+}
+
+function clearAll(){
+  ['key-input','plain-text','cipher-text','decrpt-text'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('key-badge').className='key-badge';
+  document.getElementById('key-badge').textContent='';
+  ['matrix-wrap','trace-wrap','key-reason','key-sug','strength-wrap','freq-wrap'].forEach(id=>document.getElementById(id).style.display='none');
+  ['plain-info','cipher-info'].forEach(id=>{document.getElementById(id).style.display='none';});
+  document.getElementById('plain-samples').style.display='block';
+  document.getElementById('prog-row').style.display='none';
+  ['stat-blocks','stat-in','stat-out','stat-pad'].forEach(id=>document.getElementById(id).textContent='—');
+  setStatus('Ready — enter a key and message above','idle');
+  currentK=null;currentN=null;
+}
+
+/* ── COPY / TOAST ──────────────────────────────────────────── */
+function copyText(id){
+  const val=document.getElementById(id).value.trim();
+  if(!val){setStatus('Nothing to copy yet','err');return;}
+  navigator.clipboard.writeText(val).then(()=>showToast('✓ Copied to clipboard'));
+}
+let toastTimer;
+function showToast(msg){
+  const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+/* ── HISTORY ───────────────────────────────────────────────── */
+const history=[];
+function addHistory(op,input,output,key){history.unshift({op,input,output,key,time:new Date()});if(history.length>50)history.pop();}
+function renderHistory(){
+  const list=document.getElementById('history-list');
+  if(!history.length){list.innerHTML='<div class="hist-empty">No operations yet — encrypt or decrypt something first</div>';return;}
+  list.innerHTML=history.map((h,i)=>`
+    <div class="history-item" onclick="loadHistory(${i})">
+      <span class="hist-badge ${h.op==='enc'?'hist-enc':'hist-dec'}">${h.op==='enc'?'ENCRYPT':'DECRYPT'}</span>
+      <span class="hist-text">${escHtml(h.input)} → ${escHtml(h.output)}</span>
+      <span class="hist-time">${h.time.toLocaleTimeString()}</span>
+    </div>`).join('');
+}
+function loadHistory(i){
+  const h=history[i];
+  document.getElementById('key-input').value=h.key;onKeyChange();
+  document.getElementById('plain-text').value=h.input;onPlainChange();
+  typewriterInsert('cipher-text',h.op==='enc'?h.output:'');
+  typewriterInsert('decrpt-text',h.op==='dec'?h.output:'');
+  switchTab('cipher');
+}
+function clearHistory(){history.length=0;renderHistory();}
+function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').slice(0,40)+(s.length>40?'…':'');}
+
+/* ── GLOW BORDER ───────────────────────────────────────────── */
+function glowBorder(id,color){
+  const el=document.getElementById(id);
+  el.style.boxShadow=`0 0 0 3px ${color}44,0 0 20px ${color}22`;el.style.borderColor=color;
+  setTimeout(()=>{el.style.boxShadow='';el.style.borderColor='';},1800);
+}
+
+/* ── KEYBOARD SHORTCUTS ────────────────────────────────────── */
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key==='Enter'){e.preventDefault();doEncrypt();}
+  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key==='Enter'){e.preventDefault();doDecrypt();}
+});
+
+setStatus('Ready — enter a key and message above','idle');
+</script>
+</body>
+</html>
